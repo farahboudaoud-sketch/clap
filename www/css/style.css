@@ -26,7 +26,7 @@ h1, h2, h3, p { margin: 0; }
 .cache { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 :focus-visible { outline: 2px solid var(--jaune); outline-offset: 2px; border-radius: 6px; }
 
-#intro { position: fixed; inset: 0; z-index: 50; background: #141312; display: flex; align-items: center; justify-content: center; transition: opacity .4s; }
+#intro { position: fixed; inset: 0; z-index: 50; background: #141518; display: flex; align-items: center; justify-content: center; transition: opacity .4s; }
 #intro img { width: 150px; height: 150px; }
 #intro.fini { opacity: 0; pointer-events: none; }
 
