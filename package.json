@@ -1,0 +1,24 @@
+{
+  "name": "clap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Clap – suivre ses séries et ses films",
+  "scripts": {
+    "sync": "cap sync android",
+    "test": "node tests/logique.test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capacitor/share": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.0",
+    "@fontsource/fraunces": "^5.0.0",
+    "@fontsource/inter-tight": "^5.0.0",
+    "jszip": "^3.10.1"
+  }
+}

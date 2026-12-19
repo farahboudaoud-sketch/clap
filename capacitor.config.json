@@ -1,0 +1,21 @@
+{
+  "appId": "fr.clap.app",
+  "appName": "Clap",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#141518"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css"
+    },
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_clap",
+      "iconColor": "#F5C518"
+    }
+  }
+}

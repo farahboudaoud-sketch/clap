@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Clap</string>
+    <string name="title_activity_main">Clap</string>
+    <string name="package_name">fr.clap.app</string>
+    <string name="custom_url_scheme">fr.clap.app</string>
+    <string name="widget_label">Clap · À regarder</string>
+    <string name="widget_desc">Les prochains épisodes à regarder, à cocher d’un geste, et la prochaine sortie</string>
+    <string name="widget_title">À regarder</string>
+    <string name="widget_open">Ouvre l’appli</string>
+    <string name="widget_rest">Tu es à jour</string>
+    <string name="widget_seen">Marquer comme vu</string>
+</resources>

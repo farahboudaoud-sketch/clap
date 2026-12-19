@@ -1,0 +1,84 @@
+name: Compiler l'APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v5
+
+      - name: Installer Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Installer Node 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Préparer le SDK Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Numéro de version (dernière release + 1, règle des 3 jours et du mois)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE_COMMIT: ${{ github.event.head_commit.message }}
+        run: node scripts/version.js
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Tester la logique
+        run: node tests/logique.test.js
+
+      - name: Injecter la clé TMDB (secret du dépôt)
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          node -e "require('fs').writeFileSync('www/js/config.js', 'window.CLAP_CONFIG = ' + JSON.stringify({ tmdb: (process.env.TMDB_API_KEY || '').trim() }) + ';\n')"
+
+      - name: Copier l'appli dans le projet Android
+        run: npx cap sync android
+
+      - name: Compiler l'APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Renommer l'APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/clap-${{ env.APP_VERSION }}.apk"
+          ls -la dist
+
+      - name: Garder l'APK comme artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clap-apk
+          path: dist/*.apk
+
+      - name: Publier une version téléchargeable
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: Clap ${{ env.APP_VERSION }}
+          body: |
+            Télécharge le fichier **clap-${{ env.APP_VERSION }}.apk** ci-dessous depuis ton téléphone Android, puis ouvre-le pour l'installer.
+            Les mises à jour s'installent par-dessus la version précédente, sans perdre tes séries ni tes films.
+          files: |
+            dist/*.apk
+          make_latest: true
