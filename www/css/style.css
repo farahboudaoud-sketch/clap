@@ -173,6 +173,8 @@ img.vide, div.vide { background: var(--ligne); }
 .progres-tete b { color: var(--jaune-texte); }
 .progres .sous { margin-top: 10px; }
 .saisons { padding: 16px 20px 4px; }
+.saison-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 20px 0; }
+.saison-tete b { display: block; font-size: 16px; font-weight: 600; }
 .episodes { margin: 10px 16px 0; background: var(--carte); border-radius: 12px; overflow: hidden; }
 .ep { display: flex; align-items: center; border-bottom: 1px solid var(--ligne); min-height: 52px; padding-right: 6px; }
 .ep:last-child { border-bottom: 0; }

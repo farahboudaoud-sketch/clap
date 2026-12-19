@@ -43,15 +43,19 @@ function pageSerie(id) {
   if (!saisons.some(s => s.n === sn)) { const pr = L.prochain(d, vus, a); sn = pr ? pr.s : saisons[saisons.length - 1].n; }
   h += '<div class="pastilles saisons">' + saisons.map(s => { const v = s.eps.filter(e => vus[L.cle(s.n, e[0])]).length; return '<button type="button" class="pastille' + (s.n === sn ? ' on' : '') + '" data-saison="' + s.n + '" aria-pressed="' + (s.n === sn) + '">Saison ' + s.n + ' · ' + v + '/' + s.eps.length + '</button>'; }).join('') + '</div>';
   const sa = saisons.find(s => s.n === sn);
+  const sortisSaison = sa.eps.filter(x => x[2] && x[2] <= a);
+  const vusSaison = sa.eps.filter(x => vus[L.cle(sn, x[0])]).length;
+  const saisonVue = sortisSaison.length > 0 && sortisSaison.every(x => vus[L.cle(sn, x[0])]);
+  h += '<div class="saison-tete"><div><b>' + esc(sa.nom && !/^(saison|season) \d+$/i.test(sa.nom) ? sa.nom : 'Saison ' + sn) + '</b><span class="sous">' + vusSaison + ' sur ' + sa.eps.length + ' vus</span></div>' +
+    (saisonVue ? '<button type="button" class="pill plein" data-action="saison-non-vue" data-n="' + sn + '" aria-label="Saison ' + sn + ' vue, décocher">' + I('vu', 16) + 'Saison vue</button>' :
+      sortisSaison.length ? '<button type="button" class="pill" data-action="saison-vue" data-n="' + sn + '">' + I('vu', 16) + 'Toute la saison</button>' : '') + '</div>';
   h += '<div class="episodes">' + sa.eps.map(arr => {
     const x = L.ep(arr); const k = L.cle(sn, x.e); const vu = !!vus[k]; const sorti = x.date && x.date <= a;
     const titre = anti && !vu ? 'Épisode ' + x.e : (x.titre || 'Épisode ' + x.e);
     const droite = sorti ? '<button type="button" class="coche-ep' + (vu ? ' on' : '') + '" data-coche-ep="' + k + '" aria-pressed="' + vu + '" aria-label="' + (vu ? 'Vu, retirer' : 'Marquer comme vu') + ' : ' + L.codeCourt(sn, x.e) + '">' + (vu ? I('vu', 16) : '') + '</button>' : '<span class="date-ep">' + (x.date ? L.dateCourte(x.date) : 'à venir') + '</span>';
     return '<div class="ep' + (vu ? ' vu' : '') + '"><button type="button" class="ep-ouvrir" data-ep="' + k + '"><span class="num">E' + L.pad(x.e) + '</span><span class="nom">' + esc(titre) + '</span></button>' + droite + '</div>';
   }).join('') + '</div>';
-  const nonVus = sa.eps.filter(e => e[2] && e[2] <= a && !vus[L.cle(sn, e[0])]).length;
-  if (nonVus) h += '<button type="button" class="lien-jaune" data-action="saison-vue">Marquer la saison ' + sn + ' comme vue</button>';
-  h += '<p class="astuce">Appui long sur une coche : marquer tout jusqu’à cet épisode.</p>';
+  h += '<p class="astuce">Appui long sur une coche : tout marquer jusqu’à cet épisode, sans question.</p>';
   if (se) h += blocNote(se.note || 0, se.com, 'serie');
   h += blocsExtras(F.extras['tv' + id], 'tv');
   if (se) h += '<section class="bloc actions-bas">' + (se.passes && se.passes.length ? '<p class="discret">Déjà vue ' + pluriel(se.passes.length + (p.vus === p.total && p.total ? 1 : 0), 'fois', 'fois') + '</p>' : '') + '<button type="button" class="ligne-lien" data-action="revoir">' + I('revoir') + '<span>Revoir depuis le début</span></button><button type="button" class="ligne-lien danger" data-action="retirer">' + I('poubelle') + '<span>Retirer de mes séries</span></button></section>';
@@ -82,9 +86,8 @@ function lierFicheSerie(racine, id) {
       sauver(); rendre();
       toast(pluriel(liste.length, 'épisode marqué', 'épisodes marqués') + ' jusqu’à ' + L.codeCourt(s, e), { texte: 'Annuler', f: () => { liste.forEach(x => demarquer(id, x.s, x.e)); sauver(); rendre(); } });
     }, () => {
-      if (!E.series[id]) suivre(d);
-      if ((E.vus[id] || {})[L.cle(s, e)]) demarquer(id, s, e); else marquer(id, s, e);
-      sauver(); rendre();
+      if ((E.vus[id] || {})[L.cle(s, e)]) { demarquer(id, s, e); sauver(); rendre(); return; }
+      cocherAvecPrecedents(id, d, [{ s, e }], L.codeCourt(s, e));
     });
   });
   $$('[data-ep]', racine).forEach(b => b.onclick = () => { const [s, e] = b.dataset.ep.split('-').map(Number); feuilleEpisode(id, s, e); });
@@ -95,16 +98,44 @@ function lierFicheSerie(racine, id) {
   if (act('liste')) act('liste').onclick = () => feuilleListe({ type: 'tv', id, nom: d.nom, poster: d.poster }, () => { if (!E.series[id]) suivre(d); });
   if (act('resume')) act('resume').onclick = e => e.currentTarget.classList.toggle('ouvert');
   if (act('saison-vue')) act('saison-vue').onclick = () => {
-    const sn = Number($('.pastille.on[data-saison]', racine).dataset.saison);
-    const sa = d.saisons.find(s => s.n === sn); const a = auj();
-    if (!E.series[id]) suivre(d);
-    const liste = sa.eps.filter(x => x[2] && x[2] <= a && !(E.vus[id] || {})[L.cle(sn, x[0])]);
-    liste.forEach(x => marquer(id, sn, x[0])); sauver(); rendre();
-    toast('Saison ' + sn + ' marquée comme vue', { texte: 'Annuler', f: () => { liste.forEach(x => demarquer(id, sn, x[0])); sauver(); rendre(); } });
+    const sn = Number(act('saison-vue').dataset.n);
+    const sa = d.saisons.find(x => x.n === sn); const a = auj();
+    const liste = sa.eps.filter(x => x[2] && x[2] <= a && !(E.vus[id] || {})[L.cle(sn, x[0])]).map(x => ({ s: sn, e: x[0] }));
+    cocherAvecPrecedents(id, d, liste, 'la saison ' + sn);
+  };
+  if (act('saison-non-vue')) act('saison-non-vue').onclick = () => {
+    const sn = Number(act('saison-non-vue').dataset.n);
+    const sa = d.saisons.find(x => x.n === sn);
+    confirmer('Décocher tous les épisodes de la saison ' + sn + ' ?', () => {
+      const liste = sa.eps.filter(x => (E.vus[id] || {})[L.cle(sn, x[0])]).map(x => ({ s: sn, e: x[0], t: E.vus[id][L.cle(sn, x[0])] }));
+      liste.forEach(x => demarquer(id, x.s, x.e)); sauver(); rendre();
+      toast('Saison ' + sn + ' décochée', { texte: 'Annuler', f: () => { liste.forEach(x => marquer(id, x.s, x.e, x.t)); sauver(); rendre(); } });
+    }, 'Décocher');
   };
   if (act('revoir')) act('revoir').onclick = () => confirmer('Recommencer ' + d.nom + ' depuis le début ? Tes épisodes cochés repartent à zéro, mais ton historique et tes statistiques sont gardés.', () => { revoir(id); rendre(); toast('Bon revisionnage !'); }, 'Revoir');
   if (act('retirer')) act('retirer').onclick = () => confirmer('Retirer ' + d.nom + ' de tes séries ? Les épisodes cochés seront effacés.', () => { retirer(id); retour(); toast(d.nom + ' retirée'); }, 'Retirer');
   lierNote(racine, 'serie', n => { E.series[id].note = n; }, c => { E.series[id].com = c; });
+}
+/* Coche des épisodes ; si des épisodes sortis avant ne sont pas vus, propose de les cocher aussi */
+function cocherAvecPrecedents(id, d, liste, libelle) {
+  if (!liste.length) return;
+  const vus = E.vus[id] || {}; const a = auj();
+  const premier = liste.reduce((m, x) => (x.s < m.s || (x.s === m.s && x.e < m.e)) ? x : m, liste[0]);
+  const avant = L.sortis(d, a).filter(x => (x.s < premier.s || (x.s === premier.s && x.e < premier.e)) && !vus[L.cle(x.s, x.e)]).map(x => ({ s: x.s, e: x.e }));
+  const faire = avecPrecedents => {
+    if (!E.series[id]) suivre(d, null, true);
+    const tout = (avecPrecedents ? avant : []).concat(liste).filter(x => !(E.vus[id] || {})[L.cle(x.s, x.e)]);
+    tout.forEach(x => marquer(id, x.s, x.e));
+    sauver(); rendre();
+    const texte = tout.length === 1 ? L.codeCourt(tout[0].s, tout[0].e) + ' vu' : pluriel(tout.length, 'épisode marqué', 'épisodes marqués') + ' comme vus';
+    toast(texte, { texte: 'Annuler', f: () => { tout.forEach(x => demarquer(id, x.s, x.e)); sauver(); rendre(); } });
+  };
+  if (!avant.length) { faire(false); return; }
+  const f = feuille('<p class="question">Tu n’as pas coché ' + (avant.length === 1 ? 'l’épisode précédent (' + L.codeCourt(avant[0].s, avant[0].e) + ')' : 'les ' + avant.length + ' épisodes précédents') + '. Les marquer aussi comme vus ?</p>' +
+    '<button type="button" class="btn plein large" id="avec">' + I('vu', 18) + 'Oui, tout jusqu’à ' + esc(libelle) + '</button>' +
+    '<button type="button" class="btn large" id="sans">Non, seulement ' + esc(libelle) + '</button>', { titre: 'Épisodes précédents' });
+  $('#avec', f).onclick = () => { fermerFeuille(); faire(true); };
+  $('#sans', f).onclick = () => { fermerFeuille(); faire(false); };
 }
 function lierNote(racine, cible, setNote, setCom) {
   $$('.etoiles[data-cible="' + cible + '"] [data-note]', racine).forEach(b => b.onclick = () => {
@@ -142,7 +173,7 @@ function feuilleEpisode(id, s, e) {
   if (t) h += '<p class="etiquette">Ma note</p>' + etoiles(n.note, 'Note de l’épisode') + '<label class="etiquette" for="com-ep">Commentaire</label><textarea id="com-ep" class="champ" rows="2" placeholder="Ce que tu en as pensé…">' + esc(n.com) + '</textarea>';
   const f = feuille(h, { titre: L.codeCourt(s, e) });
   const dv = $('#devoiler', f); if (dv) dv.onclick = () => { $$('.masque', f).forEach(m => m.classList.remove('masque')); dv.remove(); };
-  const bb = $('#basculer', f); if (bb) bb.onclick = () => { if (!E.series[id]) suivre(d); if (t) demarquer(id, s, e); else marquer(id, s, e); sauver(); rendre(); feuilleEpisode(id, s, e); };
+  const bb = $('#basculer', f); if (bb) bb.onclick = () => { if (t) { demarquer(id, s, e); sauver(); rendre(); feuilleEpisode(id, s, e); return; } fermerFeuille(); cocherAvecPrecedents(id, d, [{ s, e }], L.codeCourt(s, e)); };
   const q = $('#quand', f); if (q) q.onchange = () => { const v = Date.parse(q.value); if (!isNaN(v)) { changerDateVu(id, s, e, v); sauver(); toast('Date modifiée'); } };
   const j = $('#jusqua', f); if (j) j.onclick = () => { if (!E.series[id]) suivre(d); const l = L.jusqua(d, s, e, auj()); l.forEach(x2 => marquer(id, x2.s, x2.e)); sauver(); fermerFeuille(); rendre(); toast('Tout est coché jusqu’à ' + L.codeCourt(s, e)); };
   $$('[data-note]', f).forEach(b => b.onclick = () => { const kk = id + ':' + k; const v = Number(b.dataset.note); const cur = (E.notesEp[kk] || {}).note || 0; E.notesEp[kk] = Object.assign({ note: 0, com: '' }, E.notesEp[kk], { note: v === cur ? 0 : v }); sauver(); feuilleEpisode(id, s, e); });
