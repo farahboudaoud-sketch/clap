@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ligne"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="bottom"
+    android:orientation="horizontal"
+    android:paddingTop="10dp"
+    android:paddingBottom="3dp">
+    <TextView android:id="@+id/jour_titre" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textColor="#F1F2F3" android:textSize="14sp" android:textStyle="bold" />
+    <TextView android:id="@+id/jour_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#9AA0A6" android:textSize="11sp" />
+</LinearLayout>

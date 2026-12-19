@@ -29,6 +29,23 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clap_info" />
         </receiver>
 
+        <receiver android:name=".ClapVenirWidget" android:exported="false" android:label="@string/widget_venir_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_venir_info" />
+        </receiver>
+
+        <service
+            android:name=".ClapVenirService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
+            android:name=".ClapWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

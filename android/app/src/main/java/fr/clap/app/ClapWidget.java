@@ -13,19 +13,16 @@ import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Widget « À regarder » : prochains épisodes avec une coche pour les marquer vus sans ouvrir l'appli, et la prochaine sortie. */
+/** Widget « À regarder » : liste qui défile des prochains épisodes, avec une coche pour les marquer vus sans ouvrir l'appli, et la prochaine sortie. */
 public class ClapWidget extends AppWidgetProvider {
 
     static final String PREFS = "clap_widget";
     static final String ACTION_SEEN = "fr.clap.app.SEEN";
-    static final int[] ROWS = {R.id.row1, R.id.row2, R.id.row3};
-    static final int[] NAMES = {R.id.name1, R.id.name2, R.id.name3};
-    static final int[] EPS = {R.id.ep1, R.id.ep2, R.id.ep3};
-    static final int[] CHECKS = {R.id.check1, R.id.check2, R.id.check3};
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
-        for (int id : ids) manager.updateAppWidget(id, build(context));
+        for (int id : ids) manager.updateAppWidget(id, build(context, id));
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list);
     }
 
     @Override
@@ -59,43 +56,39 @@ public class ClapWidget extends AppWidgetProvider {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, ClapWidget.class));
         if (ids == null || ids.length == 0) return;
-        RemoteViews views = build(context);
-        for (int id : ids) manager.updateAppWidget(id, views);
+        for (int id : ids) manager.updateAppWidget(id, build(context, id));
+        manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list);
     }
 
-    static RemoteViews build(Context context) {
+    static RemoteViews build(Context context, int widgetId) {
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_clap);
         boolean set = p.getBoolean("set", false);
-        JSONArray list;
-        try { list = new JSONArray(p.getString("list", "[]")); } catch (Exception e) { list = new JSONArray(); }
-        int n = list.length();
+        int n;
+        try { n = new JSONArray(p.getString("list", "[]")).length(); } catch (Exception e) { n = 0; }
 
         if (!set) v.setTextViewText(R.id.widget_count, "Ouvre l’appli");
         else if (n == 0) v.setTextViewText(R.id.widget_count, "Tu es à jour");
         else v.setTextViewText(R.id.widget_count, n + (n > 1 ? " séries en cours" : " série en cours"));
 
-        for (int i = 0; i < 3; i++) {
-            if (i < n) {
-                JSONObject o = list.optJSONObject(i);
-                v.setViewVisibility(ROWS[i], View.VISIBLE);
-                v.setTextViewText(NAMES[i], o.optString("name"));
-                v.setTextViewText(EPS[i], o.optString("ep"));
-                Intent seen = new Intent(context, ClapWidget.class);
-                seen.setAction(ACTION_SEEN);
-                seen.putExtra("id", o.optString("id"));
-                seen.setData(Uri.parse("clap://seen/" + o.optString("id")));
-                PendingIntent pi = PendingIntent.getBroadcast(context, 100 + i, seen,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                v.setOnClickPendingIntent(CHECKS[i], pi);
-            } else {
-                v.setViewVisibility(ROWS[i], View.GONE);
-            }
-        }
+        // Liste qui défile, remplie par ClapWidgetService
+        Intent svc = new Intent(context, ClapWidgetService.class);
+        svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        svc.setData(Uri.parse("clap://widget/" + widgetId));
+        v.setRemoteAdapter(R.id.widget_list, svc);
+        v.setEmptyView(R.id.widget_list, R.id.widget_empty);
+        v.setTextViewText(R.id.widget_empty, set ? context.getString(R.string.widget_rest) : context.getString(R.string.widget_open));
+
+        // Une seule intention « vu » pour toutes les lignes ; chaque coche y ajoute l'identifiant de sa série
+        Intent seen = new Intent(context, ClapWidget.class);
+        seen.setAction(ACTION_SEEN);
+        PendingIntent template = PendingIntent.getBroadcast(context, 7, seen,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+        v.setPendingIntentTemplate(R.id.widget_list, template);
+
         String next = p.getString("next", "");
         v.setViewVisibility(R.id.widget_next, next.isEmpty() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.widget_next, next);
-        v.setViewVisibility(R.id.widget_empty, set && n == 0 ? View.VISIBLE : View.GONE);
 
         Intent open = new Intent(context, MainActivity.class);
         open.setAction(Intent.ACTION_MAIN);

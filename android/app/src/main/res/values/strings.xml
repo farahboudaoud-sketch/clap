@@ -10,4 +10,8 @@
     <string name="widget_open">Ouvre l’appli</string>
     <string name="widget_rest">Tu es à jour</string>
     <string name="widget_seen">Marquer comme vu</string>
+    <string name="widget_venir_label">Clap · À venir</string>
+    <string name="widget_venir_desc">Les prochaines sorties de tes séries et films, jour par jour</string>
+    <string name="widget_venir_titre">À venir</string>
+    <string name="widget_venir_vide">Aucune sortie annoncée</string>
 </resources>

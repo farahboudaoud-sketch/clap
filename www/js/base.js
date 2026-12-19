@@ -240,11 +240,28 @@ function listeARegarder() {
 async function majWidget() {
   const W = natif() && plugin('ClapWidget'); if (!W) return;
   try {
-    const liste = listeARegarder().filter(x => L.nbVus(x.d, E.vus[x.se.id]) > 0).slice(0, 3).map(x => ({ id: String(x.se.id), name: x.d.nom, key: L.cle(x.p.s, x.p.e), ep: L.code(x.p.s, x.p.e) + (x.p.titre && !E.reglages.antiSpoiler ? ' · ' + x.p.titre : '') }));
+    const anti = E.reglages.antiSpoiler;
+    const liste = listeARegarder().filter(x => L.nbVus(x.d, E.vus[x.se.id]) > 0).slice(0, 40).map(x => ({ id: String(x.se.id), name: x.d.nom, key: L.cle(x.p.s, x.p.e), ep: L.code(x.p.s, x.p.e) + (x.p.titre && !anti ? ' · ' + x.p.titre : '') + (x.reste > 1 ? ' · ' + x.reste + ' restants' : '') }));
     const a = auj();
-    const s = L.regrouper(sortiesConnues(a).filter(x => x.type === 'tv' && !x.pause)).sort((x, y) => x.date < y.date ? -1 : 1)[0];
+    const sorties = sortiesConnues(a).filter(x => !x.pause);
+    const s = L.regrouper(sorties.filter(x => x.type === 'tv')).sort((x, y) => x.date < y.date ? -1 : 1)[0];
     const next = s ? 'Prochaine sortie : ' + (L.ecartJours(a, s.date) < 2 ? L.libelleJour(s.date, a).toLowerCase() : L.dateJour(s.date)) + ' · ' + s.nom + ' ' + L.codeCourt(s.s, s.e) : '';
-    await W.update({ list: liste, next });
+    // Widget « À venir » : jours de la semaine puis « Plus tard »
+    const r = L.aVenir(sorties, a, 7);
+    const venir = [];
+    let nbSemaine = 0;
+    const ligne = x => x.type === 'movie' ? { type: 'ep', name: x.nom, ep: 'Film · sortie', cote: '' } :
+      { type: 'ep', name: x.nom, ep: x.nb > 1 ? 'S' + L.pad(x.s) + ' · ' + x.nb + ' épisodes' : L.code(x.s, x.e) + (x.titre && !anti ? ' · ' + x.titre : '') + (x.e === 1 ? ' · nouvelle saison' : ''), cote: x.chaine || '' };
+    r.jours.forEach(j => {
+      venir.push({ type: 'jour', titre: j.titre, date: j.sousTitre, auj: j.titre === "Aujourd'hui" });
+      L.regrouper(j.items).forEach(x => { venir.push(ligne(x)); nbSemaine++; });
+    });
+    if (r.plusTard.length) {
+      venir.push({ type: 'jour', titre: 'Plus tard', date: '' });
+      r.plusTard.slice(0, 25).forEach(x => venir.push(Object.assign(ligne(x), { cote: L.dateCourte(x.date) })));
+    }
+    const venirResume = nbSemaine ? pluriel(nbSemaine, 'sortie') + ' cette semaine' : r.plusTard.length ? 'Rien cette semaine' : 'Rien d’annoncé';
+    await W.update({ list: liste, next, venir: venir.slice(0, 80), venirResume });
   } catch (e) { /* rien */ }
 }
 async function recupererWidget() {

@@ -167,6 +167,8 @@ function rafraichirTout(force) {
 
 /* ---------- Démarrage ---------- */
 async function reprise() {
+  const W = natif() && plugin('ClapWidget');
+  if (W && W.tab) { try { const t = await W.tab(); if (t.tab === 'venir') { U.pile = []; fermerFeuille(); U.onglet = 'series'; U.sous = 'venir'; rendre(); } } catch (e) { /* rien */ } }
   const w = await recupererWidget();
   if (w && !pageCourante()) rendre(true);
   rafraichirTout(false).then(() => { majWidget(); planifierNotifications(); sauvegardeAuto(false); });
