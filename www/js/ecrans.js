@@ -181,6 +181,12 @@ async function ajouterDepuisResultat(type, id) {
 }
 
 /* ---------- Profil ---------- */
+function blocTemps(titre, minutes) {
+  const t = L.decomposer(minutes);
+  const cases = [[t.ans, t.ans > 1 ? 'ans' : 'an'], [t.mois, 'mois'], [t.jours, t.jours > 1 ? 'jours' : 'jour'], [t.heures, t.heures > 1 ? 'heures' : 'heure']];
+  const debut = t.ans ? 0 : 1; // les années n'apparaissent qu'à partir d'un an
+  return '<p class="temps-titre">' + titre + '</p><div class="temps-cases">' + cases.slice(debut).map(([n, u]) => '<span class="temps-case"><b>' + n + '</b><small>' + u + '</small></span>').join('') + '</div>';
+}
 function ecranProfil() {
   const a = auj();
   const st = L.stats(E.journal, new Date().getFullYear());
@@ -190,6 +196,7 @@ function ecranProfil() {
     '<button type="button" class="chiffre" data-page="stats"><b class="jaune">' + st.heures + ' h</b><span>regardées en ' + new Date().getFullYear() + '</span></button>' +
     '<button type="button" class="chiffre" data-page="stats"><b>' + tot.episodes + '</b><span>épisodes</span></button>' +
     '<button type="button" class="chiffre" data-page="stats"><b>' + tot.films + '</b><span>films</span></button></div>';
+  h += '<button type="button" class="panneau temps" data-page="stats"><h2>Temps de visionnage</h2>' + blocTemps('Séries', tot.minSeries) + blocTemps('Films', tot.minFilms) + '</button>';
   const etats = {};
   Object.values(E.series).forEach(se => { const d = TMDB.serieEnCache(se.id); const et = L.etat(se, d, E.vus[se.id], a); (etats[et] = etats[et] || []).push({ se, d }); });
   const filtres = [['en_cours', 'En cours'], ['a_jour', 'À jour'], ['pas_commencee', 'Pas commencées'], ['terminee', 'Terminées'], ['pause', 'En pause'], ['abandon', 'Abandonnées']].filter(([k]) => (etats[k] || []).length || k === U.filtreProfil || k === 'en_cours');

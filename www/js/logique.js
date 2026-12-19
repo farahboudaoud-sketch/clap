@@ -121,14 +121,14 @@
     infos = infos || {};
     const mois = new Array(12).fill(0);
     const parSerie = {}; const parGenre = {};
-    let minutes = 0, episodesVus = 0, filmsVus = 0;
+    let minutes = 0, episodesVus = 0, filmsVus = 0, minSeries = 0, minFilms = 0;
     (journal || []).forEach(j => {
       const d = new Date(j.t);
       if (annee && d.getFullYear() !== annee) return;
       const m = j.min || 0;
       minutes += m;
       mois[d.getMonth()] += m;
-      if (j.m) filmsVus++; else episodesVus++;
+      if (j.m) { filmsVus++; minFilms += m; } else { episodesVus++; minSeries += m; }
       const k = (j.m ? 'm' : 't') + (j.m || j.id);
       parSerie[k] = (parSerie[k] || 0) + m;
       const g = (infos[k] && infos[k].genres) || [];
@@ -138,10 +138,18 @@
     const genres = Object.entries(parGenre).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => ({ nom: n, pct: Math.round(v / totalGenres * 100) }));
     const top = Object.entries(parSerie).filter(([k]) => k[0] === 't').sort((a, b) => b[1] - a[1])[0];
     return {
-      minutes, heures: Math.round(minutes / 60), episodes: episodesVus, films: filmsVus,
+      minutes, minSeries, minFilms, heures: Math.round(minutes / 60), episodes: episodesVus, films: filmsVus,
       mois: mois.map(m => Math.round(m / 60)), genres,
       top: top ? { id: Number(top[0].slice(1)), heures: Math.round(top[1] / 60) } : null
     };
+  }
+  /* Découpe un temps en années, mois (30 jours), jours et heures, comme TV Time */
+  function decomposer(min) {
+    let h = Math.floor((min || 0) / 60);
+    const ans = Math.floor(h / (24 * 365)); h -= ans * 24 * 365;
+    const mois = Math.floor(h / (24 * 30)); h -= mois * 24 * 30;
+    const jours = Math.floor(h / 24); h -= jours * 24;
+    return { ans, mois, jours, heures: h };
   }
   function dureeLisible(min) {
     const h = Math.floor(min / 60);
@@ -283,7 +291,7 @@
   const L = {
     iso, versDate, ecartJours, ajouterJours, dateCourte, dateJour, dateLongue, ilYa, libelleJour, pad, MOIS, MOIS_L,
     cle, code, codeCourt, ep, episodes, sortis, prochain, restants, nbVus, progression, dernierVu, etat, jusqua,
-    aVenir, regrouper, stats, dureeLisible, lireCSV, dateTV, analyserTvTime, meilleurResultat, simplifier, emballer, deballer
+    aVenir, regrouper, stats, decomposer, dureeLisible, lireCSV, dateTV, analyserTvTime, meilleurResultat, simplifier, emballer, deballer
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
   else racine.L = L;

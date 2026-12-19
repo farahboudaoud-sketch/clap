@@ -101,4 +101,8 @@ test('numéro de version', () => {
   assert.strictEqual(calculer(null, 0, 0, ''), '1.0.0');
   assert.strictEqual(calculer('v1.0.4', 0, 86400000, ''), '1.0.5');
 });
+test('temps en années, mois, jours, heures', () => {
+  assert.deepStrictEqual(L.decomposer((365 * 24 + 2 * 30 * 24 + 5 * 24 + 3) * 60), { ans: 1, mois: 2, jours: 5, heures: 3 });
+  assert.deepStrictEqual(L.decomposer(90), { ans: 0, mois: 0, jours: 0, heures: 1 });
+});
 console.log(n + ' tests réussis');
