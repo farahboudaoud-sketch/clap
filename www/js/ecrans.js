@@ -1,7 +1,7 @@
 /* Écrans principaux de Clap : Séries (À regarder, À venir), Films, Explorer, Profil. */
 'use strict';
 
-const U = { onglet: 'series', sous: 'regarder', pile: [], recherche: '', resultats: null, filtreProfil: 'en_cours', filtreFilms: 'a_voir', saison: {}, annee: new Date().getFullYear(), chargement: 0 };
+const U = { tout: {}, onglet: 'series', sous: 'regarder', pile: [], recherche: '', resultats: null, filtreProfil: 'en_cours', filtreFilms: 'a_voir', saison: {}, annee: new Date().getFullYear(), chargement: 0 };
 
 function entete(titre, droite) {
   return '<header class="entete"><h1>' + esc(titre) + '</h1><div class="entete-droite"><span class="marque">Clap</span>' + (droite || '') + '</div></header>';
@@ -53,8 +53,10 @@ function contenuARegarder() {
   const manquantes = ids.filter(id => !TMDB.serieEnCache(id)).length;
   let h = '<div class="contenu">';
   if (enCours.length) h += '<p class="section">En cours · ' + pluriel(enCours.length, 'série') + '</p><div class="cartes">' + enCours.map(x => carteSerie(x, '<p class="reste">' + pluriel(x.reste, 'épisode restant', 'épisodes restants') + '</p>')).join('') + '</div>';
-  if (oubliees.length) h += '<p class="section">Pas vu depuis longtemps</p><div class="cartes">' + oubliees.map(x => carteSerie(x, '<p class="sous">Vu ' + L.ilYa(x.der) + '</p>')).join('') + '</div>';
-  if (pasCommencees.length) h += '<p class="section">Pas encore commencées</p><div class="cartes">' + pasCommencees.map(x => carteSerie(x, '<p class="reste">' + pluriel(x.reste, 'épisode') + '</p>')).join('') + '</div>';
+  const limiter = (liste, cle) => U.tout[cle] ? liste : liste.slice(0, 8);
+  const plus = (liste, cle) => liste.length > 8 && !U.tout[cle] ? '<button type="button" class="btn large" data-tout="' + cle + '">Afficher les ' + (liste.length - 8) + ' autres</button>' : '';
+  if (oubliees.length) h += '<p class="section">Pas vu depuis longtemps · ' + oubliees.length + '</p><div class="cartes">' + limiter(oubliees, 'oubliees').map(x => carteSerie(x, '<p class="sous">Vu ' + L.ilYa(x.der) + '</p>')).join('') + '</div>' + plus(oubliees, 'oubliees');
+  if (pasCommencees.length) h += '<p class="section">Pas encore commencées · ' + pasCommencees.length + '</p><div class="cartes">' + limiter(pasCommencees, 'pas').map(x => carteSerie(x, '<p class="reste">' + pluriel(x.reste, 'épisode') + '</p>')).join('') + '</div>' + plus(pasCommencees, 'pas');
   if (!liste.length && !manquantes) h += '<div class="vide-msg"><p class="grand">Tu es à jour</p><p>Aucun épisode en attente. Les prochaines sorties sont dans « À venir ».</p><button type="button" class="btn" data-sous="venir">Voir ce qui arrive</button></div>';
   if (manquantes) h += '<p class="discret centre">' + (TMDB.aUneCle() ? 'Chargement de ' + pluriel(manquantes, 'série') + '…' : pluriel(manquantes, 'série') + ' en attente de la clé TMDB') + '</p>';
   if (liste.length) h += '<p class="astuce">Glisse une carte vers la gauche pour marquer l’épisode vu, vers la droite pour abandonner la série.</p>';

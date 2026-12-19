@@ -147,7 +147,7 @@ const TMDB = (() => {
   /* ---------- Recherche, tendances, correspondances TV Time ---------- */
   function resultat(r, type) {
     type = r.media_type || type;
-    return { type, id: r.id, nom: r.name || r.title || r.original_name || r.original_title, annee: (r.first_air_date || r.release_date || '').slice(0, 4), poster: r.poster_path || '', fond: r.backdrop_path || '', resume: r.overview || '' };
+    return { type, id: r.id, nom: r.name || r.title || r.original_name || r.original_title, original: r.original_name || r.original_title || '', annee: (r.first_air_date || r.release_date || '').slice(0, 4), poster: r.poster_path || '', fond: r.backdrop_path || '', resume: r.overview || '' };
   }
   async function chercher(q, type) {
     const j = await get('/search/' + (type || 'multi'), { query: q, include_adult: 'false' });
@@ -164,10 +164,8 @@ const TMDB = (() => {
       return liste;
     } catch (e) { if (c) return c.liste; throw e; }
   }
-  async function trouverTvdb(id) {
-    const j = await get('/find/' + id, { external_source: 'tvdb_id' });
-    return j;
-  }
+  async function trouverTvdb(id) { return trouver(id, 'tvdb_id'); }
+  async function trouver(id, source) { return get('/find/' + id, { external_source: source }); }
 
-  return { get, img, serie, serieEnCache, lireSerieCache, extras, film, filmEnCache, chercher, tendances, trouverTvdb, aUneCle, lireCache, ecrireCache };
+  return { get, img, serie, serieEnCache, lireSerieCache, extras, film, filmEnCache, chercher, tendances, trouverTvdb, trouver, aUneCle, lireCache, ecrireCache };
 })();

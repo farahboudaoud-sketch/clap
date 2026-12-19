@@ -38,11 +38,11 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const pluriel = (n, un, plus) => n + ' ' + (n > 1 ? (plus || un + 's') : un);
 
 /* ---------- Actions de suivi ---------- */
-function suivre(d, statut) {
+function suivre(d, statut, sansSauver) {
   const ex = E.series[d.id];
   E.series[d.id] = Object.assign({ id: d.id, nom: d.nom, poster: d.poster, genres: d.genres || [], statut: 'suivie', fav: false, ajout: Date.now(), note: 0, com: '', passes: [] }, ex || {}, { nom: d.nom, poster: d.poster, genres: d.genres || [] }, statut ? { statut } : {});
   if (!E.vus[d.id]) E.vus[d.id] = {};
-  sauver();
+  if (!sansSauver) sauver();
 }
 function retirer(id) { delete E.series[id]; delete E.vus[id]; sauver(); }
 function dureeEp(id, s, e) {
@@ -81,11 +81,11 @@ function revoir(id) {
   sauver();
 }
 function noteEp(id, s, e) { return E.notesEp[id + ':' + L.cle(s, e)] || { note: 0, com: '' }; }
-function ajouterFilm(d, statut) {
+function ajouterFilm(d, statut, sansSauver) {
   const ex = E.films[d.id];
   E.films[d.id] = Object.assign({ id: d.id, titre: d.titre, poster: d.poster, annee: d.annee, duree: d.duree, genres: d.genres || [], sortie: d.sortie || '', statut: 'a_voir', ajout: Date.now(), note: 0, com: '' }, ex || {}, { titre: d.titre, poster: d.poster, duree: d.duree, genres: d.genres || [], sortie: d.sortie || '' });
   if (statut) changerStatutFilm(d.id, statut);
-  sauver();
+  if (!sansSauver) sauver();
 }
 function changerStatutFilm(id, statut, t) {
   const f = E.films[id]; if (!f) return;

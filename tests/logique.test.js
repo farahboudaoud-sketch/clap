@@ -74,6 +74,18 @@ test('analyse de l’export TV Time', () => {
   assert.ok(r.episodes[0].t > 0);
   assert.strictEqual(r.films.length, 1); assert.strictEqual(r.films[0].titre, 'Dune'); assert.strictEqual(r.films[0].vu, true);
 });
+test('export TV Time en un seul fichier (titre, saison, épisode)', () => {
+  const r = L.analyserTvTime({ 'tv-time-export.csv': 'type,media_type,tmdb_id,imdb_id,tvdb_id,title,year,season,episode,watched_at,rating,review\nwatch,episode,,,,Elite,,3,6,2020-04-07T13:22:19Z,,\nwatch,episode,,,,Elite,,1,1,2020-04-07T08:04:55Z,,\nwatch,episode,,,,Elite,,1,1,2020-04-08T08:04:55Z,,\nwatch,movie,,tt0810900,,High School Musical 2,2008,,,2023-03-14T11:08:19Z,8,\n' });
+  assert.strictEqual(r.series.length, 1); assert.strictEqual(r.series[0].nom, 'Elite'); assert.strictEqual(r.series[0].saisonMax, 3);
+  assert.strictEqual(r.episodes.length, 2);
+  assert.strictEqual(r.episodes.find(x => x.s === 1).t, Date.parse('2020-04-07T08:04:55Z'));
+  assert.strictEqual(r.films.length, 1); assert.strictEqual(r.films[0].imdb, 'tt0810900'); assert.strictEqual(r.films[0].annee, 2008); assert.strictEqual(r.films[0].note, 4);
+});
+test('choix du bon résultat de recherche', () => {
+  const res = [{ id: 1, nom: 'Élite', annee: '2018' }, { id: 2, nom: 'Elite Squad', annee: '2007' }, { id: 3, nom: 'Elite', annee: '2024' }];
+  assert.strictEqual(L.meilleurResultat(res, 'Elite', Date.parse('2020-04-07')).id, 1);
+  assert.strictEqual(L.meilleurResultat([{ id: 5, nom: 'Aladdin', annee: '2019' }, { id: 6, nom: 'Aladdin', annee: '1992' }], 'Aladdin', 0, 1993).id, 6);
+});
 test('sauvegarde : emballer puis déballer', () => {
   const d = { series: {}, vus: {}, films: {} };
   assert.deepStrictEqual(L.deballer(L.emballer(d)), d);

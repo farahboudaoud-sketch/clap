@@ -64,6 +64,7 @@ document.addEventListener('click', e => {
   if (d.film) { ouvrir({ page: 'film', id: Number(d.film) }); return; }
   if (d.vu) { cocherSuivant(Number(d.vu), b.closest('.glisse')); return; }
   if (d.ajouter) { const [t, id] = d.ajouter.split(':'); ajouterDepuisResultat(t, Number(id)); return; }
+  if (d.tout) { U.tout[d.tout] = true; rendre(true); return; }
   if (d.filtreProfil) { U.filtreProfil = d.filtreProfil; rendre(); return; }
   if (d.filtreFilms) { U.filtreFilms = d.filtreFilms; rendre(); return; }
 });

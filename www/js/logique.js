@@ -189,56 +189,86 @@
     return isNaN(t) ? 0 : t;
   }
 
-  /* Analyse tolérante : les colonnes sont reconnues par leur nom, quel que soit le fichier */
+  /* Analyse tolérante : les colonnes sont reconnues par leur nom, quel que soit le fichier.
+     Formats connus : export TV Time en un seul fichier (type, media_type, tmdb_id, imdb_id, tvdb_id, title, year,
+     season, episode, watched_at, rating) et ancien export en plusieurs fichiers (followed_tv_show.csv, seen_episode.csv…). */
   function analyserTvTime(fichiers) {
     const series = {}; const episodesVus = {}; const films = {};
+    const ajouterSerie = (k, x) => {
+      if (!series[k]) series[k] = { tvdb: null, tmdb: null, imdb: '', nom: '', suivie: false, t: 0, premierVu: 0, saisonMax: 0, note: 0 };
+      const s = series[k];
+      ['tvdb', 'tmdb', 'imdb', 'nom'].forEach(c => { if (!s[c] && x[c]) s[c] = x[c]; });
+      if (x.suivie) s.suivie = true;
+      if (x.t && (!s.premierVu || x.t < s.premierVu)) s.premierVu = x.t;
+      if (x.saison && x.saison > s.saisonMax) s.saisonMax = x.saison;
+      if (x.note) s.note = x.note;
+      return s;
+    };
     Object.keys(fichiers).forEach(nom => {
       if (!/\.csv$/i.test(nom)) return;
       const n = nom.toLowerCase();
-      const lignes = lireCSV(fichiers[nom]);
-      lignes.forEach(o => {
-        const type = premiere(o, ['entity_type', 'type', 'object_type']).toLowerCase();
+      lireCSV(fichiers[nom]).forEach(o => {
+        const media = premiere(o, ['media_type', 'entity_type', 'object_type']).toLowerCase();
+        const action = premiere(o, ['type', 'action', 'list']).toLowerCase();
+        const aVoir = /watchlist|to_watch|want|a_voir/.test(action + ' ' + n);
         const nomFilm = premiere(o, ['movie_name', 'movie_title', 'film_name']);
+        const titre = premiere(o, ['title', 'name']);
+        const nomSerie = premiere(o, ['tv_show_name', 'show_name', 'series_name', 'serie_name', 'tv_show_title', 'show_title']) || (media === 'episode' || media === 'show' || media === 'tv' || media === 'series' ? titre : '');
+        const tmdb = numero(premiere(o, ['tmdb_id', 'tmdb']));
+        const imdb = premiere(o, ['imdb_id', 'imdb']);
+        const tvdb = numero(premiere(o, ['tvdb_id', 'tvdb']));
         const idSerie = numero(premiere(o, ['tv_show_id', 'show_id', 'series_id', 'serie_id', 's_id', 'tvdb_show_id', 'tvdb_series_id']));
-        const nomSerie = premiere(o, ['tv_show_name', 'show_name', 'series_name', 'serie_name', 'tv_show_title']);
         const idEp = numero(premiere(o, ['episode_id', 'ep_id', 'tvdb_episode_id', 'tvdb_ep_id']));
         const saison = numero(premiere(o, ['episode_season_number', 'season_number', 'season', 'season_num']));
-        const num = numero(premiere(o, ['episode_number', 'ep_number', 'number', 'episode_num']));
+        const num = numero(premiere(o, ['episode_number', 'episode', 'ep_number', 'number', 'episode_num']));
         const t = dateTV(premiere(o, ['watched_at', 'seen_at', 'created_at', 'updated_at', 'date']));
-        if (type === 'movie' || nomFilm || /movie|film/.test(n)) {
-          const titre = nomFilm || premiere(o, ['name', 'title']);
-          if (!titre && !numero(premiere(o, ['movie_id', 'tvdb_movie_id', 'tmdb_id']))) return;
-          const k = (titre || '').toLowerCase() || premiere(o, ['movie_id']);
-          const vu = !/watchlist|to_watch|a_voir/.test(n) && !/watchlist|to_watch|want/.test(type);
-          const ex = films[k];
-          films[k] = { titre: titre, annee: numero((premiere(o, ['release_date', 'year']) || '').slice(0, 4)), tvdb: numero(premiere(o, ['tvdb_movie_id', 'movie_id'])), tmdb: numero(premiere(o, ['tmdb_id'])), vu: vu || (ex && ex.vu), t: t || (ex && ex.t) || 0 };
+        const brut = Number(premiere(o, ['rating', 'note']));
+        const note = brut ? Math.max(1, Math.min(5, Math.round(brut > 5 ? brut / 2 : brut))) : 0;
+
+        // Films
+        if (media === 'movie' || media === 'film' || nomFilm || (!media && /movie|film/.test(n))) {
+          const titreFilm = nomFilm || titre;
+          if (!titreFilm && !tmdb && !imdb) return;
+          const k = tmdb ? 't' + tmdb : imdb ? 'i' + imdb : 'n' + titreFilm.toLowerCase() + '|' + premiere(o, ['year']);
+          const ex = films[k] || {};
+          films[k] = { titre: titreFilm || ex.titre, annee: numero((premiere(o, ['year', 'release_date']) || '').slice(0, 4)) || ex.annee || null, tmdb: tmdb || ex.tmdb || null, imdb: imdb || ex.imdb || '', tvdb: numero(premiere(o, ['tvdb_movie_id', 'movie_id'])) || tvdb || ex.tvdb || null, vu: (!aVoir) || !!ex.vu, t: ex.t && (!t || ex.t < t) ? ex.t : t, note: note || ex.note || 0 };
           return;
         }
-        if (idSerie || nomSerie) {
-          const k = idSerie ? 'i' + idSerie : 'n' + nomSerie.toLowerCase();
-          if (!series[k]) series[k] = { tvdb: idSerie, nom: nomSerie, suivie: false, t: 0 };
-          if (!series[k].nom && nomSerie) series[k].nom = nomSerie;
-          if (/follow|suivi/.test(n) && !idEp) { series[k].suivie = true; series[k].t = series[k].t || t; }
+        const estEp = media === 'episode' || idEp || (saison != null && num != null);
+        const cleS = idSerie ? 'i' + idSerie : (media === 'episode' || !estEp) && (tmdb || tvdb) && !estEp ? (tmdb ? 't' + tmdb : 'v' + tvdb) : nomSerie ? 'n' + nomSerie.toLowerCase() : null;
+        // Séries suivies sans épisode
+        if (!estEp) {
+          if (!cleS) return;
+          ajouterSerie(cleS, { tvdb: idSerie || tvdb, tmdb, imdb, nom: nomSerie || titre, suivie: /follow|suivi/.test(n) || !!media, t, note });
+          return;
         }
-        if (idEp || (saison != null && num != null && (idSerie || nomSerie))) {
-          if (/watchlist|to_watch/.test(n)) return;
-          const k = idEp ? 'e' + idEp : (idSerie || nomSerie.toLowerCase()) + '|' + saison + '|' + num;
-          const ex = episodesVus[k];
-          if (!ex || (t && t < ex.t)) episodesVus[k] = { tvdb: idEp, serieTvdb: idSerie, serieNom: nomSerie, s: saison, e: num, t: t || (ex && ex.t) || 0 };
-        }
+        // Épisodes vus
+        if (aVoir) return;
+        if (cleS) ajouterSerie(cleS, { tvdb: idSerie, nom: nomSerie, suivie: true, t, saison });
+        const k = idEp ? 'e' + idEp : (cleS || '?') + '|' + saison + '|' + num;
+        const ex = episodesVus[k];
+        if (!ex || (t && t < ex.t)) episodesVus[k] = { tvdb: idEp, serie: cleS, serieTvdb: idSerie, serieNom: nomSerie, s: saison, e: num, t: t || (ex && ex.t) || 0 };
       });
     });
-    // Toute série avec un épisode vu est suivie
-    Object.values(episodesVus).forEach(x => {
-      const k = x.serieTvdb ? 'i' + x.serieTvdb : (x.serieNom ? 'n' + x.serieNom.toLowerCase() : null);
-      if (k && !series[k]) series[k] = { tvdb: x.serieTvdb, nom: x.serieNom, suivie: true, t: 0 };
-      else if (k) series[k].suivie = true;
-    });
     return {
-      series: Object.values(series).filter(s => s.suivie || s.tvdb),
+      series: Object.keys(series).map(k => Object.assign({ cle: k }, series[k])).filter(s => s.suivie || s.tvdb || s.tmdb),
       episodes: Object.values(episodesVus),
-      films: Object.values(films).filter(f => f.titre || f.tvdb || f.tmdb)
+      films: Object.values(films).filter(f => f.titre || f.tvdb || f.tmdb || f.imdb)
     };
+  }
+
+  /* Choisit le bon résultat de recherche pour une série connue seulement par son titre :
+     même titre (sans accents ni casse) de préférence, et déjà diffusée quand l'épisode a été vu */
+  const simplifier = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function meilleurResultat(resultats, titre, premierVu, annee) {
+    if (!resultats || !resultats.length) return null;
+    const anneeVue = premierVu ? new Date(premierVu).getFullYear() : 9999;
+    const possibles = resultats.filter(r => !r.annee || Number(r.annee) <= anneeVue);
+    const liste = possibles.length ? possibles : resultats;
+    const t = simplifier(titre);
+    const exact = liste.filter(r => simplifier(r.nom) === t || simplifier(r.original) === t);
+    const parAnnee = l => annee ? (l.find(r => Number(r.annee) === annee) || l.find(r => Math.abs(Number(r.annee) - annee) <= 1)) : null;
+    return parAnnee(exact) || exact[0] || parAnnee(liste) || liste[0];
   }
 
   /* ---------- Sauvegarde ---------- */
@@ -253,7 +283,7 @@
   const L = {
     iso, versDate, ecartJours, ajouterJours, dateCourte, dateJour, dateLongue, ilYa, libelleJour, pad, MOIS, MOIS_L,
     cle, code, codeCourt, ep, episodes, sortis, prochain, restants, nbVus, progression, dernierVu, etat, jusqua,
-    aVenir, regrouper, stats, dureeLisible, lireCSV, dateTV, analyserTvTime, emballer, deballer
+    aVenir, regrouper, stats, dureeLisible, lireCSV, dateTV, analyserTvTime, meilleurResultat, simplifier, emballer, deballer
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = L;
   else racine.L = L;

@@ -109,7 +109,7 @@ const IMP = { etape: 'choix', analyse: null, fait: 0, total: 0, rapport: null };
 function pageImport() {
   let h = entetePage('Importer depuis TV Time') + '<div class="contenu">';
   if (IMP.etape === 'choix') {
-    h += '<div class="panneau"><p>Choisis le fichier de ton export TV Time : le <b>.zip</b> reçu, ou les fichiers <b>.csv</b> qu’il contient (tu peux en sélectionner plusieurs).</p><p class="sous">Clap retrouve chaque série, épisode et film sur TMDB. Selon la taille de ton historique, ça peut prendre quelques minutes : garde l’appli ouverte.</p></div><button type="button" class="btn plein large" id="choisir">Choisir le fichier</button>';
+    h += '<div class="panneau"><p>Choisis le fichier de ton export TV Time : le <b>.zip</b> reçu, ou les fichiers <b>.csv</b> qu’il contient (tu peux en sélectionner plusieurs).</p><p class="sous">Clap retrouve chaque série, épisode et film sur TMDB. Pour un gros historique (plusieurs centaines de séries), compte 5 à 10 minutes : garde l’appli ouverte et l’écran allumé.</p></div><button type="button" class="btn plein large" id="choisir">Choisir le fichier</button>';
     if (!TMDB.aUneCle()) h += '<p class="bandeau">Il faut une clé TMDB pour importer.</p>';
   } else if (IMP.etape === 'apercu') {
     const a = IMP.analyse;
@@ -121,6 +121,7 @@ function pageImport() {
   } else if (IMP.etape === 'fini') {
     const r = IMP.rapport;
     h += '<div class="panneau"><h2>Import terminé</h2><p>' + pluriel(r.series, 'série') + ' · ' + pluriel(r.episodes, 'épisode coché', 'épisodes cochés') + ' · ' + pluriel(r.films, 'film') + '</p></div>';
+    if (r.decales && r.decales.length) h += '<div class="panneau"><h2>À vérifier (' + r.decales.length + ')</h2><p class="sous">Pour ces séries, des épisodes vus n’existent pas sur TMDB (numérotation différente, ou mauvaise série retrouvée). Ouvre leur fiche pour vérifier.</p><ul class="manques">' + r.decales.slice(0, 80).map(m => '<li>' + esc(m) + '</li>').join('') + '</ul></div>';
     if (r.manques.length) h += '<div class="panneau"><h2>Pas retrouvé sur TMDB (' + r.manques.length + ')</h2><p class="sous">Tu peux les ajouter à la main depuis Explorer.</p><ul class="manques">' + r.manques.slice(0, 80).map(m => '<li>' + esc(m) + '</li>').join('') + '</ul></div>';
     h += '<button type="button" class="btn plein large" id="terminer">Voir mes séries</button>';
   }
@@ -156,49 +157,68 @@ async function importer() {
   IMP.total = a.series.length * 2 + epsSansNum.length + a.films.length;
   rendre();
   const rapport = { series: 0, episodes: 0, films: 0, manques: [] };
-  const correspondance = {}; // clé de série TV Time → id TMDB
-  const cleSerie = s => s.tvdb ? 'i' + s.tvdb : 'n' + (s.nom || '').toLowerCase();
-  const enParallele = async (liste, f) => { let i = 0; await Promise.all(new Array(5).fill(0).map(async () => { while (i < liste.length) { const x = liste[i++]; try { await f(x); } catch (e) { /* on continue */ } IMP.fait++; } })); };
+  const correspondance = {}; // clé de série dans l'export → id TMDB
+  const enParallele = async (liste, f) => { let i = 0; await Promise.all(new Array(5).fill(0).map(async () => { while (i < liste.length) { const x = liste[i++]; try { await f(x); } catch (e) { if (e && /CLE/.test(e.message)) throw e; } IMP.fait++; } })); };
 
-  // 1. Retrouver chaque série sur TMDB
-  progresImport('Recherche des séries…');
-  await enParallele(a.series, async s => {
-    let id = null;
-    if (s.tvdb) { const j = await TMDB.trouverTvdb(s.tvdb); if (j.tv_results && j.tv_results[0]) id = j.tv_results[0].id; }
-    if (!id && s.nom) { const r = await TMDB.chercher(s.nom, 'tv'); if (r[0]) id = r[0].id; }
-    if (id) correspondance[cleSerie(s)] = id; else rapport.manques.push(s.nom || ('Série TVDB ' + s.tvdb));
-    progresImport('Recherche des séries… ' + Object.keys(correspondance).length + '/' + a.series.length);
-  });
-  // 2. Télécharger leurs épisodes
-  const ids = Array.from(new Set(Object.values(correspondance)));
-  await enParallele(ids, async id => { const d = await TMDB.serie(id); if (!E.series[id]) { suivre(d); rapport.series++; } progresImport('Chargement des épisodes… ' + d.nom); });
-  // 3. Retrouver les épisodes donnés par leur identifiant seul
-  const eps = a.episodes.filter(x => x.s != null && x.e != null).map(x => Object.assign({}, x));
-  await enParallele(epsSansNum, async x => {
-    const j = await TMDB.trouverTvdb(x.tvdb);
-    const r = j.tv_episode_results && j.tv_episode_results[0];
-    if (r) eps.push(Object.assign({}, x, { tmdbSerie: r.show_id, s: r.season_number, e: r.episode_number }));
-    progresImport('Épisodes vus… ' + IMP.fait + '/' + IMP.total);
-  });
-  // 4. Cocher les épisodes vus
-  eps.forEach(x => {
-    const id = x.tmdbSerie || correspondance[x.serieTvdb ? 'i' + x.serieTvdb : 'n' + (x.serieNom || '').toLowerCase()];
-    if (!id || !x.s) return;
-    if (!E.series[id]) { const d = TMDB.serieEnCache(id); if (d) { suivre(d); rapport.series++; } else return; }
-    if (!(E.vus[id] || {})[L.cle(x.s, x.e)]) { marquer(id, x.s, x.e, x.t || Date.now()); rapport.episodes++; }
-  });
-  // 5. Films
-  progresImport('Recherche des films…');
-  await enParallele(a.films, async f => {
-    let id = f.tmdb || null;
-    if (!id && f.tvdb) { const j = await TMDB.trouverTvdb(f.tvdb); if (j.movie_results && j.movie_results[0]) id = j.movie_results[0].id; }
-    if (!id && f.titre) { const r = await TMDB.chercher(f.titre, 'movie'); const bon = r.find(x => f.annee && Number(x.annee) === f.annee) || r[0]; if (bon) id = bon.id; }
-    if (!id) { rapport.manques.push(f.titre || 'Film'); return; }
-    const d = await TMDB.film(id);
-    if (!E.films[id]) rapport.films++;
-    ajouterFilm(d);
-    if (f.vu) changerStatutFilm(id, 'vu', f.t || Date.now());
-  });
+  try {
+    // 1. Retrouver chaque série sur TMDB (identifiant si présent, sinon recherche par titre)
+    progresImport('Recherche des séries…');
+    await enParallele(a.series, async s => {
+      let id = s.tmdb || null;
+      if (!id && s.tvdb) { const j = await TMDB.trouver(s.tvdb, 'tvdb_id'); if (j.tv_results && j.tv_results[0]) id = j.tv_results[0].id; }
+      if (!id && s.imdb) { const j = await TMDB.trouver(s.imdb, 'imdb_id'); if (j.tv_results && j.tv_results[0]) id = j.tv_results[0].id; }
+      if (!id && s.nom) { const r = L.meilleurResultat(await TMDB.chercher(s.nom, 'tv'), s.nom, s.premierVu); if (r) id = r.id; }
+      if (id) correspondance[s.cle] = { id, note: s.note }; else rapport.manques.push(s.nom || ('Série ' + (s.tvdb || s.imdb)));
+      progresImport('Recherche des séries… ' + Object.keys(correspondance).length + '/' + a.series.length);
+    });
+    // 2. Télécharger leurs épisodes
+    const ids = Array.from(new Set(Object.values(correspondance).map(c => c.id)));
+    let n = 0;
+    await enParallele(ids, async id => {
+      const d = await TMDB.serie(id);
+      if (!E.series[id]) { suivre(d, null, true); rapport.series++; }
+      progresImport('Chargement des épisodes… ' + (++n) + '/' + ids.length + ' · ' + d.nom);
+    });
+    Object.values(correspondance).forEach(c => { if (c.note && E.series[c.id] && !E.series[c.id].note) E.series[c.id].note = c.note; });
+    // 3. Retrouver les épisodes donnés par leur seul identifiant
+    const eps = a.episodes.filter(x => x.s != null && x.e != null).map(x => Object.assign({}, x));
+    await enParallele(epsSansNum, async x => {
+      const j = await TMDB.trouver(x.tvdb, 'tvdb_id');
+      const r = j.tv_episode_results && j.tv_episode_results[0];
+      if (r) eps.push(Object.assign({}, x, { tmdbSerie: r.show_id, s: r.season_number, e: r.episode_number }));
+      progresImport('Épisodes vus… ' + IMP.fait + '/' + IMP.total);
+    });
+    // 4. Cocher les épisodes vus
+    progresImport('On coche tes ' + eps.length + ' épisodes…');
+    const absents = {};
+    eps.forEach(x => {
+      const c = correspondance[x.serie]; const id = x.tmdbSerie || (c && c.id);
+      if (!id || !x.s) return;
+      if (!E.series[id]) { const d = TMDB.serieEnCache(id); if (d) { suivre(d, null, true); rapport.series++; } else return; }
+      const d = TMDB.serieEnCache(id);
+      const existe = d && d.saisons.some(sa => sa.n === x.s && sa.eps.some(e => e[0] === x.e));
+      if (!existe) { absents[id] = (absents[id] || 0) + 1; }
+      if (!(E.vus[id] || {})[L.cle(x.s, x.e)]) { marquer(id, x.s, x.e, x.t || Date.now()); rapport.episodes++; }
+    });
+    rapport.decales = Object.keys(absents).filter(id => absents[id] > 2).map(id => (TMDB.serieEnCache(id) || {}).nom).filter(Boolean);
+    // 5. Films
+    progresImport('Recherche des films…');
+    await enParallele(a.films, async f => {
+      let id = f.tmdb || null;
+      if (!id && f.imdb) { const j = await TMDB.trouver(f.imdb, 'imdb_id'); if (j.movie_results && j.movie_results[0]) id = j.movie_results[0].id; }
+      if (!id && f.tvdb) { const j = await TMDB.trouver(f.tvdb, 'tvdb_id'); if (j.movie_results && j.movie_results[0]) id = j.movie_results[0].id; }
+      if (!id && f.titre) { const r = L.meilleurResultat(await TMDB.chercher(f.titre, 'movie'), f.titre, 0, f.annee); if (r) id = r.id; }
+      if (!id) { rapport.manques.push(f.titre || 'Film'); return; }
+      const d = await TMDB.film(id);
+      if (!E.films[id]) rapport.films++;
+      ajouterFilm(d, null, true);
+      if (f.vu) changerStatutFilm(id, 'vu', f.t || Date.now());
+      if (f.note && !E.films[id].note) E.films[id].note = f.note;
+      progresImport('Recherche des films… ' + rapport.films + '/' + a.films.length);
+    });
+  } catch (e) {
+    toast(messageErreur(e));
+  }
   E.journal.sort((x, y) => x.t - y.t);
   E.bienvenue = true;
   sauver(true);
