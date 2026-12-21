@@ -4,10 +4,24 @@
 const app = () => $('#app');
 
 function pageCourante() { return U.pile[U.pile.length - 1] || null; }
-function ouvrir(p) { U.pile.push(p); fermerFeuille(); rendre(); window.scrollTo(0, 0); }
+/* Position de défilement de l'écran qu'on quitte (vertical + rangées horizontales), pour y revenir au retour */
+function memoriserPosition() {
+  return { y: window.scrollY, h: $$('.rangee, .pastilles').map(r => r.scrollLeft) };
+}
+function restaurerPosition(pos) {
+  if (!pos) return;
+  const appliquer = () => {
+    $$('.rangee, .pastilles').forEach((r, i) => { if (pos.h[i]) r.scrollLeft = pos.h[i]; });
+    window.scrollTo(0, pos.y);
+  };
+  appliquer();
+  requestAnimationFrame(appliquer);
+  setTimeout(appliquer, 120);
+}
+function ouvrir(p) { p.depuis = memoriserPosition(); U.pile.push(p); fermerFeuille(); rendre(); window.scrollTo(0, 0); }
 function retour() {
   if ($('#feuille')) { fermerFeuille(); return true; }
-  if (U.pile.length) { U.pile.pop(); rendre(); return true; }
+  if (U.pile.length) { const p = U.pile.pop(); rendre(); restaurerPosition(p.depuis); return true; }
   if (U.onglet !== 'series') { U.onglet = 'series'; rendre(); return true; }
   return false;
 }

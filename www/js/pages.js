@@ -15,11 +15,11 @@ function pageStats() {
   const st = L.stats(E.journal, U.annee, infosStats());
   let h = entetePage('Statistiques', '<button type="button" class="icone-btn" id="bilan" aria-label="Partager mon bilan">' + I('partage') + '</button>') + '<div class="contenu">';
   h += pastilles(annees.slice(0, 4).map(a => [String(a), String(a)]).concat([['0', 'Depuis le début']]), String(U.annee), 'data-annee');
+  h += vignetteTemps('Temps passé devant des séries', 'tv', st.minSeries, pluriel(st.episodes, 'épisode')) + vignetteTemps('Temps passé devant des films', 'film', st.minFilms, pluriel(st.films, 'film'));
   const max = Math.max(1, ...st.mois);
-  h += '<div class="panneau"><p class="sous">Temps passé devant l’écran</p><p class="gros-chiffre">' + st.heures + ' h</p><p class="sous">soit ' + L.dureeLisible(st.minutes) + ' · ' + pluriel(st.episodes, 'épisode') + ' · ' + pluriel(st.films, 'film') + '</p>';
+  h += '<div class="panneau"><p class="sous">Temps total devant l’écran</p><p class="gros-chiffre">' + st.heures + ' h</p><p class="sous">soit ' + L.dureeLisible(st.minutes) + ' · ' + pluriel(st.episodes, 'épisode') + ' · ' + pluriel(st.films, 'film') + '</p>';
   if (U.annee) h += '<div class="barres" role="img" aria-label="Heures regardées par mois">' + st.mois.map((v, i) => '<div class="col"><div class="b' + (v === max && v > 0 ? ' max' : '') + '" style="height:' + Math.round(v / max * 100) + '%"></div><span>' + 'JFMAMJJASOND'[i] + '</span></div>').join('') + '</div>';
   h += '</div>';
-  h += '<div class="panneau temps"><h2>Temps de visionnage' + (U.annee ? ' en ' + U.annee : '') + '</h2>' + blocTemps('Séries', st.minSeries) + blocTemps('Films', st.minFilms) + '</div>';
   if (st.genres.length) h += '<div class="panneau"><h2>Genres préférés</h2>' + st.genres.map(g => '<div class="genre"><div class="genre-tete"><span>' + esc(g.nom) + '</span><span class="sous">' + g.pct + ' %</span></div><div class="barre"><span style="width:' + g.pct + '%"></span></div></div>').join('') + '</div>';
   if (st.top && E.series[st.top.id]) { const s = E.series[st.top.id]; h += '<button type="button" class="panneau top" data-serie="' + s.id + '">' + image(s.poster, 'w154', 'mini-affiche') + '<div><p class="sous">Série la plus regardée</p><p class="titre">' + esc(s.nom) + ' · ' + st.top.heures + ' h</p></div></button>'; }
   const notes = Object.values(E.series).filter(s => s.note >= 4).concat(Object.values(E.films).filter(f => f.note >= 4)).slice(0, 12);

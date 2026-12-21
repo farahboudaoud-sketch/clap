@@ -223,6 +223,13 @@ async function ajouterDepuisResultat(type, id) {
 }
 
 /* ---------- Profil ---------- */
+/* Vignette « temps passé » pour les statistiques : séries ou films, en années, mois, jours et heures */
+function vignetteTemps(titre, icone, minutes, compte) {
+  const t = L.decomposer(minutes);
+  const cases = [[t.ans, t.ans > 1 ? 'ans' : 'an'], [t.mois, 'mois'], [t.jours, t.jours > 1 ? 'jours' : 'jour'], [t.heures, t.heures > 1 ? 'heures' : 'heure']].slice(t.ans ? 0 : 1);
+  return '<div class="panneau vignette-temps"><div class="vt-tete">' + I(icone, 20) + '<h2>' + esc(titre) + '</h2><span class="sous">' + esc(compte) + '</span></div>' +
+    '<div class="temps-cases">' + cases.map(([n, u]) => '<span class="temps-case"><b>' + n + '</b><small>' + u + '</small></span>').join('') + '</div></div>';
+}
 function blocTemps(titre, minutes) {
   const t = L.decomposer(minutes);
   const cases = [[t.ans, t.ans > 1 ? 'ans' : 'an'], [t.mois, 'mois'], [t.jours, t.jours > 1 ? 'jours' : 'jour'], [t.heures, t.heures > 1 ? 'heures' : 'heure']];
