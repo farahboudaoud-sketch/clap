@@ -164,8 +164,30 @@ const TMDB = (() => {
       return liste;
     } catch (e) { if (c) return c.liste; throw e; }
   }
+  /* Liste générique (tendances, découverte, mieux notées…) gardée quelques heures en cache */
+  async function liste(chemin, params, type, heures) {
+    const k = 'l:' + chemin + '?' + new URLSearchParams(params || {}).toString();
+    const c = await lireCache(k);
+    if (c && Date.now() - c.maj < (heures || 12) * HEURE) return c.liste;
+    try {
+      const j = await get(chemin, params);
+      const l = (j.results || []).filter(r => (r.media_type || type) === 'tv' || (r.media_type || type) === 'movie').map(r => resultat(r, type));
+      await ecrireCache(k, { maj: Date.now(), liste: l });
+      return l;
+    } catch (e) { if (c) return c.liste; throw e; }
+  }
+  /* Correspondance nom de genre → identifiant TMDB (séries et films) */
+  async function genres(type) {
+    const k = 'genres:' + type;
+    const c = await lireCache(k);
+    if (c && Date.now() - c.maj < 30 * 24 * HEURE) return c.map;
+    const j = await get('/genre/' + type + '/list');
+    const map = {}; (j.genres || []).forEach(g => { map[g.name] = g.id; });
+    await ecrireCache(k, { maj: Date.now(), map });
+    return map;
+  }
   async function trouverTvdb(id) { return trouver(id, 'tvdb_id'); }
   async function trouver(id, source) { return get('/find/' + id, { external_source: source }); }
 
-  return { get, img, serie, serieEnCache, lireSerieCache, extras, film, filmEnCache, chercher, tendances, trouverTvdb, trouver, aUneCle, lireCache, ecrireCache };
+  return { get, img, serie, serieEnCache, lireSerieCache, extras, film, filmEnCache, chercher, tendances, liste, genres, trouverTvdb, trouver, aUneCle, lireCache, ecrireCache };
 })();

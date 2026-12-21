@@ -123,10 +123,9 @@ function corpsExplorer() {
     return U.resultats.map(ligneResultat).join('');
   }
   let h = '';
-  const tend = U.tendances;
-  if (tend && tend.length) h += '<h2 class="titre-rangee">Tendances cette semaine</h2>' + rangee(tend);
-  (U.recos || []).forEach(r => { if (r.liste.length) h += '<h2 class="titre-rangee">Parce que tu regardes ' + esc(r.nom) + '</h2>' + rangee(r.liste); });
-  if (!h) h = '<p class="discret centre">' + (TMDB.aUneCle() ? 'Chargement des tendances…' : 'Ajoute une clé TMDB pour explorer') + '</p>';
+  (U.rangees || []).forEach(r => { if (r && r.liste.length) h += '<h2 class="titre-rangee">' + esc(r.titre) + '</h2>' + rangee(r.liste); });
+  if (!h) h = '<p class="discret centre">' + (TMDB.aUneCle() ? 'Chargement des idées…' : 'Ajoute une clé TMDB pour explorer') + '</p>';
+  else if (!U.chargementExplorer) h += '<button type="button" class="btn large" id="autres-idees">Autres idées</button>';
   return h + '<p class="credit">Données fournies par TMDB. Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.</p>';
 }
 function etatAjout(r) {
@@ -142,16 +141,59 @@ function ligneResultat(r) {
 function rangee(liste) {
   return '<div class="rangee">' + liste.map(r => '<button type="button" class="tuile" ' + (r.type === 'tv' ? 'data-serie' : 'data-film') + '="' + r.id + '">' + image(r.poster, 'w342', 'affiche', r.nom) + '<span class="affiche-nom">' + esc(r.nom) + '</span></button>').join('') + '</div>';
 }
+/* Rangées de l'onglet Explorer : tendances, recommandations personnelles, genres préférés, pépites, nouveautés.
+   Le tirage change à chaque chargement pour varier les idées. */
+const hasard = l => l.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 async function chargerExplorer() {
   if (!TMDB.aUneCle()) return;
-  try { U.tendances = await TMDB.tendances(); } catch (e) { U.tendances = []; }
-  const recentes = Object.values(E.series).filter(s => s.statut !== 'abandon').map(s => ({ s, t: L.dernierVu(E.vus[s.id]) || s.ajout || 0 })).sort((a, b) => b.t - a.t).slice(0, 2);
-  const recos = [];
-  for (const { s } of recentes) {
-    try { const x = await TMDB.extras('tv', s.id); recos.push({ nom: s.nom, liste: x.recos.filter(r => !E.series[r.id]) }); } catch (e) { /* rien */ }
-  }
-  U.recos = recos;
-  if (U.onglet === 'explorer' && !U.pile.length && !U.recherche.trim()) { const c = $('#explorer-corps'); if (c) c.innerHTML = corpsExplorer(); }
+  U.chargementExplorer = true;
+  const taches = [];
+  const ajouter = (titre, f) => taches.push({ titre, f });
+  const page = () => String(1 + Math.floor(Math.random() * 3));
+
+  ajouter('Séries tendance cette semaine', () => TMDB.liste('/trending/tv/week', {}, 'tv'));
+  ajouter('Films tendance cette semaine', () => TMDB.liste('/trending/movie/week', {}, 'movie'));
+  // Recommandations à partir de séries regardées récemment (tirées au hasard parmi les 10 dernières)
+  const recentes = Object.values(E.series).filter(s => s.statut !== 'abandon').map(s => ({ s, t: L.dernierVu(E.vus[s.id]) || s.ajout || 0 })).sort((a, b) => b.t - a.t).slice(0, 10);
+  hasard(recentes).slice(0, 3).forEach(({ s }) => ajouter('Parce que tu regardes ' + s.nom, async () => (await TMDB.extras('tv', s.id)).recos));
+  // … et de titres bien notés
+  const aimes = Object.values(E.series).filter(s => s.note >= 4).map(s => ({ type: 'tv', id: s.id, nom: s.nom })).concat(Object.values(E.films).filter(f => f.note >= 4).map(f => ({ type: 'movie', id: f.id, nom: f.titre })));
+  hasard(aimes).slice(0, 2).forEach(x => ajouter('Parce que tu as aimé ' + x.nom, async () => (await TMDB.extras(x.type, x.id)).recos));
+  // Genres préférés : pépites bien notées
+  const st = L.stats(E.journal, 0, infosStats());
+  const genresPref = st.genres.slice(0, 3).map(g => g.nom);
+  hasard(genresPref).slice(0, 2).forEach((g, i) => ajouter((i ? 'Films' : 'Séries') + ' · ' + g, async () => {
+    const type = i ? 'movie' : 'tv';
+    const map = await TMDB.genres(type);
+    const id = map[g] || map[Object.keys(map).find(n => n.split(' & ')[0] === g.split(' & ')[0])];
+    if (!id) return [];
+    return TMDB.liste('/discover/' + type, { with_genres: String(id), sort_by: 'vote_average.desc', 'vote_count.gte': '300', page: page() }, type, 48);
+  }));
+  ajouter('Séries les mieux notées', () => TMDB.liste('/tv/top_rated', { page: page() }, 'tv', 48));
+  ajouter('Pépites méconnues', () => TMDB.liste('/discover/tv', { sort_by: 'vote_average.desc', 'vote_count.gte': '80', 'vote_count.lte': '1500', 'vote_average.gte': '7.8', without_genres: '10764,10767,10763', page: page() }, 'tv', 48));
+  ajouter('Nouveautés en cours de diffusion', () => TMDB.liste('/tv/on_the_air', { page: '1' }, 'tv'));
+  ajouter('Bientôt au cinéma', () => TMDB.liste('/movie/upcoming', { region: 'FR' }, 'movie'));
+  ajouter('Films populaires en France', () => TMDB.liste('/movie/popular', { region: 'FR', page: page() }, 'movie'));
+  ajouter('Films cultes', () => TMDB.liste('/movie/top_rated', { page: page() }, 'movie', 48));
+
+  U.rangees = new Array(taches.length).fill(null);
+  let minuteur = null;
+  const afficher = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { if (U.onglet === 'explorer' && !U.pile.length && !U.recherche.trim()) { const c = $('#explorer-corps'); if (c) { c.innerHTML = corpsExplorer(); lierExplorer(); } } }, 120); };
+  await Promise.all(taches.map(async (t, i) => {
+    try { U.rangees[i] = { titre: t.titre, liste: await t.f() }; } catch (e) { U.rangees[i] = null; }
+    // Pas de doublons d'une rangée à l'autre, ni de titres déjà suivis
+    const vu = {};
+    Object.keys(E.series).forEach(id => { vu['tv' + id] = 1; });
+    Object.keys(E.films).forEach(id => { vu['movie' + id] = 1; });
+    U.rangees.forEach(r => { if (!r) return; r.liste = r.liste.filter(x => { const k = x.type + x.id; if (vu[k]) return false; vu[k] = 1; return true; }); });
+    afficher();
+  }));
+  U.rangees = U.rangees.map(r => r && r.liste.length >= 3 ? r : null);
+  U.chargementExplorer = false;
+  afficher();
+}
+function lierExplorer() {
+  const b = $('#autres-idees'); if (b) b.onclick = () => { U.rangees = null; const c = $('#explorer-corps'); if (c) c.innerHTML = corpsExplorer(); chargerExplorer(); window.scrollTo(0, 0); };
 }
 let minuteurRecherche = null; let numRecherche = 0;
 function lancerRecherche(q) {

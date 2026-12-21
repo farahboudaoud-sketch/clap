@@ -44,7 +44,7 @@ function rendre(garderDefilement) {
     const q = $('#q'); q.oninput = () => lancerRecherche(q.value);
     q.onkeydown = e => { if (e.key === 'Enter') q.blur(); };
     if (U.focusRecherche) { q.focus(); U.focusRecherche = false; }
-    if (!U.tendances && !U.chargeExplorer) { U.chargeExplorer = true; chargerExplorer(); }
+    if (!U.rangees && !U.chargementExplorer) chargerExplorer(); else lierExplorer();
   }
   if (garderDefilement || positions.derniere === cleVue) window.scrollTo(0, y);
   positions.derniere = cleVue;
