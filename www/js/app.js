@@ -25,7 +25,18 @@ function retour() {
   if (U.onglet !== 'series') { U.onglet = 'series'; rendre(); return true; }
   return false;
 }
-function rendreSiPage(type, id) { const p = pageCourante(); if (p && p.page === type && p.id === id) rendre(true); }
+/* Rafraîchissement en arrière-plan : jamais pendant une saisie (sinon le champ est recréé et le clavier se ferme),
+   ni sur Explorer qui met à jour ses rangées tout seul ; on le fait dès que la saisie est finie. */
+let rendreEnAttente = false;
+function enSaisie() { const a = document.activeElement; return !!(a && app().contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+function rendreFond() {
+  if (enSaisie() || $('#feuille')) { rendreEnAttente = true; return; }
+  if (!pageCourante() && U.onglet === 'explorer') return;
+  rendreEnAttente = false;
+  rendre(true);
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (rendreEnAttente && !enSaisie()) rendreFond(); }, 300));
+function rendreSiPage(type, id) { const p = pageCourante(); if (p && p.page === type && p.id === id) { if (enSaisie()) rendreEnAttente = true; else rendre(true); } }
 
 const positions = {};
 function rendre(garderDefilement) {
@@ -170,11 +181,11 @@ function rafraichirTout(force) {
             if (d.poster !== se.poster || d.nom !== se.nom) { se.poster = d.poster; se.nom = d.nom; se.genres = d.genres; }
           }
         } catch (e) { /* hors ligne : on garde le cache */ }
-        if (change && Date.now() - dernierRendu > 1500 && !pageCourante() && !$('#feuille')) { dernierRendu = Date.now(); rendre(true); }
+        if (change && Date.now() - dernierRendu > 1500 && !pageCourante()) { dernierRendu = Date.now(); rendreFond(); }
       }
     };
     await Promise.all([travail(), travail(), travail(), travail()]);
-    if (change) { sauver(); if (!$('#feuille') && !(pageCourante() && pageCourante().page === 'import')) rendre(true); }
+    if (change) { sauver(); if (!(pageCourante() && pageCourante().page === 'import')) rendreFond(); }
   })().finally(() => { rafraichissement = null; });
   return rafraichissement;
 }
@@ -184,7 +195,7 @@ async function reprise() {
   const W = natif() && plugin('ClapWidget');
   if (W && W.tab) { try { const t = await W.tab(); if (t.tab === 'venir') { U.pile = []; fermerFeuille(); U.onglet = 'series'; U.sous = 'venir'; rendre(); } } catch (e) { /* rien */ } }
   const w = await recupererWidget();
-  if (w && !pageCourante()) rendre(true);
+  if (w && !pageCourante()) rendreFond();
   rafraichirTout(false).then(() => { majWidget(); planifierNotifications(); sauvegardeAuto(false); });
 }
 async function demarrer() {
